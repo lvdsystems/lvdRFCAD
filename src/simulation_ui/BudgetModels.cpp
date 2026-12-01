@@ -714,9 +714,14 @@ void SpurFilterModel::setInBandOnly(bool inBandOnly)
 {
     if (inBandOnly == m_inBandOnly)
         return;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     beginFilterChange();
     m_inBandOnly = inBandOnly;
     endFilterChange(QSortFilterProxyModel::Direction::Rows);
+#else // before Qt 6.10
+    m_inBandOnly = inBandOnly;
+    invalidateRowsFilter();
+#endif
 }
 
 bool SpurFilterModel::filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const

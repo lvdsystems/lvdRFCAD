@@ -59,9 +59,19 @@ VectorKind kindOf(int type)
     }
 }
 
+// The ngspice shared library inside the runtime folder.
+QString libraryFileName()
+{
+#ifdef Q_OS_WIN
+    return QStringLiteral("ngspice.dll");
+#else
+    return QStringLiteral("libngspice.so.0");
+#endif
+}
+
 QString folderIfPresent(const QString &folder)
 {
-    return QFileInfo::exists(folder + QStringLiteral("/ngspice.dll")) ? QDir::cleanPath(folder) : QString();
+    return QFileInfo::exists(folder + QLatin1Char('/') + libraryFileName()) ? QDir::cleanPath(folder) : QString();
 }
 
 QString g_runtimeFolder;
@@ -149,7 +159,7 @@ bool NgspiceEngine::load(QString *error)
         unload();
 
     const QString folder = runtimeFolder();
-    const QString path = folder + QStringLiteral("/ngspice.dll");
+    const QString path = folder + QLatin1Char('/') + libraryFileName();
     if (!QFileInfo::exists(path)) {
         if (error)
             *error = QCoreApplication::translate("lvd::spice", "ngspice was not found (%1).").arg(QDir::toNativeSeparators(path));
@@ -157,7 +167,8 @@ bool NgspiceEngine::load(QString *error)
     }
     // The DLLs ngspice imports sit next to it. Windows does not search the
     // folder of a library loaded by path, so they are loaded first; ngspice
-    // then finds them already in the process.
+    // then finds them already in the process. (On Linux the folder has no
+    // DLLs: the dynamic loader finds the dependencies of libngspice.so.0.)
     const QDir runtime(folder);
     for (const QString &dependency : runtime.entryList({QStringLiteral("*.dll")}, QDir::Files, QDir::Name)) {
         if (dependency.compare(QStringLiteral("ngspice.dll"), Qt::CaseInsensitive) == 0)

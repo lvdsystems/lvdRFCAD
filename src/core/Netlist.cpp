@@ -5,6 +5,7 @@
 #include "core/Project.h"
 #include "core/Schematic.h"
 #include "core/Substrates.h"
+#include "core/SwitchControl.h"
 
 #include <QHash>
 #include <QSet>
@@ -132,7 +133,7 @@ public:
                 error(prefix, QStringLiteral("%1: definition \"%2\" not found").arg(path, component->definition));
                 continue;
             }
-            if (definition->isSheetPort() || !definition->netName.isEmpty())
+            if (definition->isSheetPort() || definition->isVariableControl() || !definition->netName.isEmpty())
                 continue;
 
             QString subDocument;
@@ -159,6 +160,22 @@ public:
                     numbers.insert(parameter.name, *value);
                 else
                     error(prefix, QStringLiteral("%1: parameter %2: %3").arg(path, parameter.name, evaluationError));
+            }
+            // A switch's `control` is text (it may be empty) but has a value: see core/SwitchControl.h.
+            if (switchThrows(*definition) > 0) {
+                // A definition cached before the table existed lacks the two parameters.
+                for (const QString &name : {QStringLiteral("control"), QStringLiteral("map")}) {
+                    if (!texts.contains(name) && component->parameters.contains(name))
+                        texts.insert(name, component->parameters.value(name));
+                }
+                const QString control = texts.value(QStringLiteral("control")).trimmed();
+                QString evaluationError;
+                if (control.isEmpty() || numbers.contains(QStringLiteral("control"))) {
+                } else if (const auto value = Expression::parse(control).evaluate(scope, &evaluationError)) {
+                    numbers.insert(QStringLiteral("control"), *value);
+                } else {
+                    error(prefix, QStringLiteral("%1: control \"%2\": %3").arg(path, control, evaluationError));
+                }
             }
 
             if (!subDocument.isEmpty()) {

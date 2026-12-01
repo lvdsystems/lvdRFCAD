@@ -37,6 +37,7 @@
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QLabel>
+#include <QFileInfo>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -267,6 +268,10 @@ void MainWindow::createActions()
     fileMenu->addAction(tr("&New Project..."), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N), this,
                         &MainWindow::newProject);
     fileMenu->addAction(tr("&Open Project..."), QKeySequence::Open, this, &MainWindow::openProject);
+    m_recentMenu = fileMenu->addMenu(tr("&Recent Projects"));
+    m_recentMenu->setObjectName(QStringLiteral("recentProjects"));
+    connect(m_recentMenu, &QMenu::aboutToShow, this, &MainWindow::fillRecentProjectsMenu);
+    fillRecentProjectsMenu();
     m_closeProjectAction = fileMenu->addAction(tr("&Close Project"), this, &MainWindow::closeProject);
     fileMenu->addSeparator();
     fileMenu->addAction(tr("Open &Touchstone File..."), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O), this, [this] {
@@ -716,6 +721,65 @@ void MainWindow::newProject()
         reportError(tr("New Project"), error);
 }
 
+namespace {
+constexpr int MaxRecentProjects = 10;
+}
+
+QStringList MainWindow::recentProjects()
+{
+    return QSettings().value(QStringLiteral("recentProjects")).toStringList();
+}
+
+void MainWindow::addRecentProject(const QString &path)
+{
+    if (path.isEmpty())
+        return;
+    const QString file = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    QStringList recent = recentProjects();
+    recent.removeIf([&file](const QString &other) { return other.compare(file, Qt::CaseInsensitive) == 0; });
+    recent.prepend(file);
+    while (recent.size() > MaxRecentProjects)
+        recent.removeLast();
+    QSettings().setValue(QStringLiteral("recentProjects"), recent);
+    fillRecentProjectsMenu();
+}
+
+void MainWindow::fillRecentProjectsMenu()
+{
+    m_recentMenu->clear();
+    const QStringList recent = recentProjects();
+    int number = 0;
+    for (const QString &path : recent) {
+        ++number;
+        const QFileInfo info(path);
+        // "&1 name  (folder)": the first entry is the last project used.
+        QAction *action = m_recentMenu->addAction(
+            QStringLiteral("%1%2 %3  (%4)")
+                .arg(number < 10 ? QStringLiteral("&") : QString())
+                .arg(number)
+                .arg(info.completeBaseName(), QDir::toNativeSeparators(info.absolutePath())));
+        action->setData(path);
+        action->setToolTip(QDir::toNativeSeparators(path));
+        action->setEnabled(info.exists());
+        connect(action, &QAction::triggered, this, [this, path] {
+            const Project *open = m_session->project();
+            if (open && QFileInfo(open->filePath()) == QFileInfo(path))
+                return;
+            if (confirmDiscardChanges())
+                openProjectFile(path);
+        });
+    }
+    m_recentMenu->setToolTipsVisible(true);
+    if (!recent.isEmpty())
+        m_recentMenu->addSeparator();
+    QAction *clear = m_recentMenu->addAction(tr("&Clear List"), this, [this] {
+        QSettings().remove(QStringLiteral("recentProjects"));
+        fillRecentProjectsMenu();
+    });
+    clear->setObjectName(QStringLiteral("clearRecentProjects"));
+    clear->setEnabled(!recent.isEmpty());
+}
+
 void MainWindow::openProject()
 {
     const QString path = QFileDialog::getOpenFileName(
@@ -967,6 +1031,7 @@ void MainWindow::onProjectChanged(Project *project)
         });
         connect(project, &Project::documentAboutToBeRemoved, this, &MainWindow::onDocumentAboutToBeRemoved);
         logMessage(tr("Project %1 opened").arg(QDir::toNativeSeparators(project->filePath())));
+        addRecentProject(project->filePath());
     }
     rebuildProjectTree();
     updateWindowState();

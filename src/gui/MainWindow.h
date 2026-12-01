@@ -79,6 +79,9 @@ public:
 
     int openDocumentCount() const;
     int projectTreeDocumentCount() const;
+    // File > Recent Projects: project files, the most recent first (kept in the settings).
+    static QStringList recentProjects();
+    QMenu *recentProjectsMenu() const { return m_recentMenu; }
     PythonConsole *pythonConsole() const { return m_console; }
     LibraryBrowser *libraryBrowser() const { return m_libraryBrowser; }
     ViolationsPanel *violationsPanel() const { return m_violations; }
@@ -124,6 +127,8 @@ private:
 
     // Returns false if the user cancelled.
     bool confirmDiscardChanges();
+    void addRecentProject(const QString &path);
+    void fillRecentProjectsMenu();
     // Returns false if the user kept the tab (unsaved S-parameter edits).
     bool closeTab(int index, bool ask = true);
     void closeDocumentTabs();
@@ -157,6 +162,7 @@ private:
     QToolBar *m_editorToolBar;
     QMenu *m_editMenu = nullptr;
     QMenu *m_viewMenu = nullptr;
+    QMenu *m_recentMenu = nullptr;
     QDockWidget *m_violationsDock = nullptr;
     QHash<Document *, QWidget *> m_views;
     QPointer<SymbolEditor> m_symbolEditor;

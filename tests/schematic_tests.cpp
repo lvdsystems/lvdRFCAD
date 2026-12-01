@@ -90,7 +90,7 @@ TEST_CASE("the built-in libraries load completely and round-trip")
             REQUIRE(*again == *definition);
         }
     }
-    REQUIRE(count == 154);
+    REQUIRE(count == 155);
     REQUIRE(libraries.find(key("basic:ground"))->netName == QStringLiteral("0"));
     REQUIRE(libraries.find(key("basic:sheet_port"))->isSheetPort());
     REQUIRE(libraries.find(key("nothing:here")) == nullptr);

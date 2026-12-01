@@ -18,9 +18,12 @@
 #include "python/PythonInterpreter.h"
 #include "schematic_editor/SchematicEditor.h"
 
+#include <QAction>
 #include <QApplication>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QMenu>
 #include <QPixmap>
 #include <QSignalSpy>
 #include <QTableWidget>
@@ -46,6 +49,12 @@ TEST_CASE("the main window follows the project, from the GUI and from Python")
     Project *project = session.newProject(dir.filePath(QStringLiteral("demo")), QStringLiteral("demo"), &error);
     REQUIRE(project);
     REQUIRE(window.windowTitle().startsWith(QStringLiteral("demo")));
+
+    // The project becomes the first entry of File > Recent Projects.
+    REQUIRE_FALSE(MainWindow::recentProjects().isEmpty());
+    REQUIRE(QFileInfo(MainWindow::recentProjects().first()) == QFileInfo(project->filePath()));
+    REQUIRE(window.recentProjectsMenu()->actions().first()->data().toString() == MainWindow::recentProjects().first());
+    REQUIRE(window.recentProjectsMenu()->actions().first()->text().contains(QStringLiteral("demo")));
 
     Document *receiver = project->createDocument(DocumentType::RfSchematic, QStringLiteral("receiver"), &error);
     REQUIRE(receiver);

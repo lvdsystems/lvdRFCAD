@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=lvd RF cad
+Comment=RF, SPICE and antenna design CAD
+Exec=lvdrfcad %f
+Icon=lvdrfcad
+Categories=Science;Engineering;Electronics;
+Terminal=false

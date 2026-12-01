@@ -66,7 +66,8 @@ private:
     void showComponent(const QString &id);
     void buildParameterTable(const PlacedComponent &component, const ComponentDefinition &definition);
     void updateParameterRows(const PlacedComponent &component, const ComponentDefinition &definition);
-    void applyParameter(const QString &name, const QString &text);
+    // An empty text resets to the default, unless emptyIsValue: then it is stored when the default is not empty.
+    void applyParameter(const QString &name, const QString &text, bool emptyIsValue = false);
     void browseFile(const QString &name);
     void fillStandardValueMenu(QMenu *menu, const QString &name);
     QString currentParameterText(const QString &name) const;

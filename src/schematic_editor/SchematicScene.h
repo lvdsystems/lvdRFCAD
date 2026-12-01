@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "core/Connectivity.h"
+#include "core/Expression.h"
 #include "core/Project.h"
 #include "core/RuleCheck.h"
 #include "widgets/SchematicStyle.h"
@@ -42,6 +43,8 @@ public:
     // Cached resolution of a definition key.
     Resolution resolution(const QString &key);
     DefinitionLookup lookup();
+    // The sheet's variables, evaluated; cached until they change.
+    const Expression::Lookup &variables();
     // Forgets cached resolutions (all when key is empty) and refreshes the
     // components that use them.
     void invalidateDefinitions(const QString &key = QString());
@@ -96,6 +99,8 @@ private:
     bool m_gridVisible = true;
 
     QHash<QString, Resolution> m_resolutions;
+    Expression::Lookup m_variables;
+    bool m_variablesValid = false;
     QHash<QString, SchematicItem *> m_items;
 
     Connectivity m_connectivity;

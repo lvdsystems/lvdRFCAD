@@ -232,6 +232,12 @@ SymbolGraphic readGraphic(Reader &reader, const QJsonObject &object)
         graphic.anchor = reader.choice(object, "anchor", anchorNames, TextAnchor::Left);
         break;
     }
+    graphic.throwNumber = reader.integer(object, "throw", 0);
+    graphic.step = reader.integer(object, "step", 0);
+    if (graphic.throwNumber < 0)
+        reader.fail(QStringLiteral("\"throw\" must be a throw number, 1 or more"));
+    if (graphic.step < -1 || graphic.step > 1)
+        reader.fail(QStringLiteral("\"step\" must be -1 or 1"));
     return graphic;
 }
 
@@ -274,6 +280,10 @@ QJsonObject graphicJson(const SymbolGraphic &graphic)
         object.insert(QStringLiteral("anchor"), enumName(anchorNames, graphic.anchor));
         break;
     }
+    if (graphic.throwNumber > 0)
+        object.insert(QStringLiteral("throw"), graphic.throwNumber);
+    if (graphic.step != 0)
+        object.insert(QStringLiteral("step"), graphic.step);
     return object;
 }
 
@@ -447,8 +457,14 @@ QStringList ComponentDefinition::validate() const
 
     if (!netName.isEmpty() && pins.size() != 1)
         problems.append(context + QStringLiteral("a component with a net name must have exactly one pin"));
-    if (!role.isEmpty() && role != sheetPortRole())
+    if (!role.isEmpty() && role != sheetPortRole() && role != variableControlRole())
         problems.append(context + QStringLiteral("unknown role \"%1\"").arg(role));
+    if (isVariableControl()) {
+        if (!pins.isEmpty())
+            problems.append(context + QStringLiteral("a variable control has no pins"));
+        if (!parameter(QStringLiteral("variable")))
+            problems.append(context + QStringLiteral("a variable control needs a \"variable\" parameter"));
+    }
     if (isSheetPort()) {
         if (pins.size() != 1)
             problems.append(context + QStringLiteral("a sheet port must have exactly one pin"));

@@ -340,11 +340,12 @@ def filter_bank():
     fb.variables = [("band", "2")]
     with fb.edit("Build filter bank"):
         fb.add_component("rf-system:port", (-600, 20), parameters={"num": "1"}, reference="PORT1")
+        fb.add_component("basic:variable_control", (-540, -240), parameters={"variable": "band"})
         fb.add_component("rf-system:switch_sp4t", (-400, 0),
-                         parameters={"select": "band", "il": "0.8", "isolation": "35", "rl_in": "18",
+                         parameters={"control": "band", "il": "0.8", "isolation": "35", "rl_in": "18",
                                      "rl_out": "18"}, reference="SW1")
         fb.add_component("rf-system:switch_sp4t", (200, 0), mirror=True,
-                         parameters={"select": "band", "il": "0.8", "isolation": "35", "rl_in": "18",
+                         parameters={"control": "band", "il": "0.8", "isolation": "35", "rl_in": "18",
                                      "rl_out": "18"}, reference="SW2")
         fb.add_component("rf-system:amplifier", (400, 0),
                          parameters={"gain": "15", "nf": "3", "oip3": "30", "op1db": "18", "rl_in": "12",

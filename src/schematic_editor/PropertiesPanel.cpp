@@ -1,10 +1,13 @@
 #include "schematic_editor/PropertiesPanel.h"
 
 #include "core/Expression.h"
+#include "core/SwitchControl.h"
 #include "schematic_editor/EditorIcons.h"
 #include "schematic_editor/SchematicScene.h"
 
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QDockWidget>
 #include <QEvent>
@@ -15,7 +18,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QTableWidget>
@@ -43,6 +48,94 @@ QTableWidgetItem *readOnlyItem(const QString &text)
     auto *item = new QTableWidgetItem(text);
     item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
     return item;
+}
+
+// Edits a switch table (core/SwitchControl.h) as rows of control value and
+// throw. Returns the new `map` text, or nullopt when cancelled.
+std::optional<QString> editSwitchTable(QWidget *parent, const QString &reference, const QString &control, int throws,
+                                       const QString &map)
+{
+    QDialog dialog(parent);
+    dialog.setObjectName(QStringLiteral("switchTable"));
+    dialog.setWindowTitle(PropertiesPanel::tr("Switch Table of %1").arg(reference));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *hint = new QLabel(PropertiesPanel::tr("The throw selected for each value of %1. Several values may select the "
+                                                "same throw. Without rows the value is the throw number.")
+                                .arg(control.isEmpty() ? PropertiesPanel::tr("the control") : control),
+                            &dialog);
+    hint->setWordWrap(true);
+    layout->addWidget(hint);
+
+    auto *table = new QTableWidget(0, 2, &dialog);
+    table->setObjectName(QStringLiteral("rows"));
+    table->setHorizontalHeaderLabels({control.isEmpty() ? PropertiesPanel::tr("Value") : control, PropertiesPanel::tr("Throw")});
+    table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    table->verticalHeader()->hide();
+    layout->addWidget(table, 1);
+    const auto addRow = [table, throws](const QString &value, int throwNumber) {
+        const int row = table->rowCount();
+        table->insertRow(row);
+        table->setItem(row, 0, new QTableWidgetItem(value));
+        auto *combo = new QComboBox(table);
+        for (int k = 1; k <= throws; ++k)
+            combo->addItem(QStringLiteral("t%1").arg(k));
+        combo->setCurrentIndex(std::clamp(throwNumber, 1, throws) - 1);
+        table->setCellWidget(row, 1, combo);
+    };
+    const QList<SwitchMapEntry> entries = parseSwitchMap(map, throws);
+    for (const SwitchMapEntry &entry : entries)
+        addRow(formatControlValue(entry.value), entry.throwNumber);
+    if (entries.isEmpty()) {
+        for (int k = 1; k <= throws; ++k)
+            addRow(QString::number(k), k);
+    }
+
+    auto *rowButtons = new QHBoxLayout;
+    auto *add = new QPushButton(PropertiesPanel::tr("Add Value"), &dialog);
+    auto *remove = new QPushButton(PropertiesPanel::tr("Remove Value"), &dialog);
+    rowButtons->addWidget(add);
+    rowButtons->addWidget(remove);
+    rowButtons->addStretch();
+    layout->addLayout(rowButtons);
+    QObject::connect(add, &QPushButton::clicked, table, [table, addRow, throws] {
+        // The next value after the largest one, on the last throw.
+        double next = 1;
+        for (int row = 0; row < table->rowCount(); ++row) {
+            if (const auto value = parseNumber(table->item(row, 0)->text()))
+                next = std::max(next, std::floor(*value) + 1);
+        }
+        addRow(formatControlValue(next), throws);
+        table->setCurrentCell(table->rowCount() - 1, 0);
+    });
+    QObject::connect(remove, &QPushButton::clicked, table, [table] {
+        if (table->currentRow() >= 0)
+            table->removeRow(table->currentRow());
+    });
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    layout->addWidget(buttons);
+    QString result;
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+        QStringList parts;
+        for (int row = 0; row < table->rowCount(); ++row) {
+            const QString value = table->item(row, 0)->text().trimmed();
+            if (value.isEmpty())
+                continue;
+            parts.append(value + QLatin1Char(':') + static_cast<QComboBox *>(table->cellWidget(row, 1))->currentText());
+        }
+        QString error;
+        const QList<SwitchMapEntry> parsed = parseSwitchMap(parts.join(QStringLiteral(", ")), throws, &error);
+        if (!error.isEmpty()) {
+            QMessageBox::warning(&dialog, dialog.windowTitle(), error);
+            return;
+        }
+        result = formatSwitchMap(parsed);
+        dialog.accept();
+    });
+    if (dialog.exec() != QDialog::Accepted)
+        return std::nullopt;
+    return result;
 }
 
 } // namespace
@@ -378,7 +471,48 @@ void PropertiesPanel::buildParameterTable(const PlacedComponent &, const Compone
         m_parameters->setItem(row, EvaluatedColumn, readOnlyItem(QString()));
 
         QWidget *editor = nullptr;
-        if (!parameter.choices.isEmpty()) {
+        const bool ofSwitch = switchThrows(definition) > 0;
+        if (ofSwitch && name == QLatin1String("control")) {
+            // The controlling variable: chosen from the sheet's variables, or typed (an expression).
+            auto *combo = new QComboBox;
+            combo->setObjectName(QStringLiteral("value:") + name);
+            combo->setEditable(true);
+            combo->setInsertPolicy(QComboBox::NoInsert);
+            combo->lineEdit()->setPlaceholderText(tr("fixed"));
+            combo->setToolTip(tr("Empty: the switch stays on its selected throw. A variable (or an expression): the "
+                                 "switch follows it through the switch table."));
+            connect(combo, &QComboBox::activated, this,
+                    [this, combo, name](int index) { applyParameter(name, combo->itemText(index), true); });
+            connect(combo->lineEdit(), &QLineEdit::editingFinished, this,
+                    [this, combo, name] { applyParameter(name, combo->currentText(), true); });
+            editor = combo;
+        } else if (ofSwitch && name == QLatin1String("map")) {
+            auto *box = new QWidget;
+            auto *layout = new QHBoxLayout(box);
+            layout->setContentsMargins(0, 0, 0, 0);
+            layout->setSpacing(2);
+            auto *line = new QLineEdit(box);
+            line->setObjectName(QStringLiteral("value:") + name);
+            line->setFrame(false);
+            line->setPlaceholderText(tr("value = throw number"));
+            connect(line, &QLineEdit::editingFinished, this, [this, line, name] { applyParameter(name, line->text(), true); });
+            auto *table = new QToolButton(box);
+            table->setObjectName(QStringLiteral("table:") + name);
+            table->setText(QStringLiteral("..."));
+            table->setToolTip(tr("Edit the table from control values to throws"));
+            connect(table, &QToolButton::clicked, this, [this, name] {
+                const PlacedComponent *component = m_scene->schematic()->component(m_tableComponent);
+                if (!component || !m_tableDefinition)
+                    return;
+                const auto map = editSwitchTable(this, component->reference, currentParameterText(QStringLiteral("control")).trimmed(),
+                                                 switchThrows(*m_tableDefinition), currentParameterText(name));
+                if (map)
+                    applyParameter(name, *map, true);
+            });
+            layout->addWidget(line, 1);
+            layout->addWidget(table);
+            editor = box;
+        } else if (!parameter.choices.isEmpty()) {
             auto *combo = new QComboBox;
             combo->setObjectName(QStringLiteral("value:") + name);
             combo->addItems(parameter.choices);
@@ -471,6 +605,15 @@ void PropertiesPanel::updateParameterRows(const PlacedComponent &component, cons
         QWidget *cell = m_parameters->cellWidget(row, ValueColumn);
         if (auto *combo = qobject_cast<QComboBox *>(cell)) {
             const QSignalBlocker blocker(combo);
+            if (combo->isEditable()) {
+                // A switch's control: the sheet's variables, after the empty "fixed" entry.
+                if (combo->lineEdit()->hasFocus())
+                    continue;
+                combo->clear();
+                combo->addItem(QString());
+                for (const Variable &variable : m_scene->schematic()->variables())
+                    combo->addItem(variable.name);
+            }
             if (combo->findText(value) < 0)
                 combo->addItem(value);
             combo->setCurrentText(value);
@@ -487,7 +630,17 @@ void PropertiesPanel::updateParameterRows(const PlacedComponent &component, cons
         }
 
         QTableWidgetItem *evaluated = m_parameters->item(row, EvaluatedColumn);
-        if (parameter.isExpression()) {
+        if (parameter.name == QLatin1String("control") && switchThrows(definition) > 0) {
+            // The throw the control selects now.
+            const SwitchPosition position = switchPosition(component, definition, lookup);
+            const auto result = value.trimmed().isEmpty() ? std::nullopt : Expression::parse(value).evaluate(lookup);
+            evaluated->setText(!position.error.isEmpty()
+                                   ? position.error
+                                   : (result ? formatControlValue(*result) + QStringLiteral(" : ") : QString())
+                                         + QStringLiteral("t%1").arg(position.throwNumber));
+            evaluated->setForeground(position.error.isEmpty() ? normal : style.error);
+            evaluated->setToolTip(position.error);
+        } else if (parameter.isExpression()) {
             QString error;
             const auto result = Expression::parse(value).evaluate(lookup, &error);
             if (result) {
@@ -511,7 +664,7 @@ void PropertiesPanel::updateParameterRows(const PlacedComponent &component, cons
     }
 }
 
-void PropertiesPanel::applyParameter(const QString &name, const QString &text)
+void PropertiesPanel::applyParameter(const QString &name, const QString &text, bool emptyIsValue)
 {
     Schematic *schematic = m_scene->schematic();
     const PlacedComponent *component = schematic->component(m_tableComponent);
@@ -523,7 +676,7 @@ void PropertiesPanel::applyParameter(const QString &name, const QString &text)
     const QString value = text.trimmed();
     const bool overridden = component->parameters.contains(name);
     // Only values that differ from the default are stored.
-    if (value.isEmpty() || value == parameter->defaultValue) {
+    if ((value.isEmpty() && !emptyIsValue) || value == parameter->defaultValue) {
         if (overridden)
             schematic->resetParameter(component->id, name);
         return;

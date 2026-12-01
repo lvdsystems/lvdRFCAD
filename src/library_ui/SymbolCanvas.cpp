@@ -405,6 +405,7 @@ void SymbolCanvas::drawForeground(QPainter *painter, const QRectF &)
 
     SymbolPainter::Options options;
     options.showPinNames = true;
+    options.selectedThrow = 0; // every throw's graphics, to edit them
     symbolPainter.paint(*painter, m_definition.symbol, options);
 
     // Connection points.
@@ -438,6 +439,7 @@ void SymbolCanvas::drawForeground(QPainter *painter, const QRectF &)
     if (!selected.graphics.isEmpty() || !selected.pins.isEmpty()) {
         SymbolPainter::Options selectedOptions;
         selectedOptions.selected = true;
+        selectedOptions.selectedThrow = 0;
         symbolPainter.paint(*painter, selected, selectedOptions);
     }
 

@@ -151,7 +151,7 @@ A component definition holds everything about a part that is not specific to one
 | `symbol` | yes | Drawing and pin placement |
 | `models` | no | One model per analysis kind |
 | `netName` | no | Global net this single-pin component connects to (ground: `"0"`) |
-| `role` | no | `"sheet-port"` marks a hierarchical port; its `name` parameter is the port name |
+| `role` | no | `"sheet-port"` marks a hierarchical port; its `name` parameter is the port name. `"variable-control"` marks a selector that shows and steps the schematic variable named by its `variable` parameter; it has no pins and is no circuit part |
 
 The definition key used in schematics is `<library name>:<component id>`.
 
@@ -162,6 +162,7 @@ The definition key used in schematics is `<library name>:<component id>`.
 ### 4.3 Symbol
 
 - `graphics`: `line` (`points`), `polygon` (`points`, `fill`), `rect` (`from`, `to`, `fill`), `circle` (`center`, `radius`, `fill`), `arc` (`center`, `radius`, `startAngle`, `spanAngle`, degrees, counter-clockwise on screen from the +X axis) and `text` (`at`, `text`, `size`, `anchor`). `fill` is `none`, `outline` or `background`. `anchor` is `left`, `center` or `right`.
+- Interactive graphics: any graphics element may have `"throw": k` (k from 1). On a switch (a part with the throws `t1` ... `tN`, see [libraries.md](libraries.md), Switch control) the element is drawn only while throw k is selected, so a symbol carries one blade per throw; a click between the element's last point and the pin `t<k>` selects that throw. Elsewhere (library browser) throw 1 is drawn. On a variable control an element with `"step": -1` or `"step": 1` is an arrow: a click on it steps the variable backward or forward.
 - `pins`: `at` is the connection point and must be on the 10-unit grid; `direction` (`left`, `right`, `up`, `down`) points from the connection point toward the body; a pin line of `length` units is drawn in that direction.
 - `referenceAt` and `valueAt`: where the reference and the shown parameters are drawn.
 - Symbols are drawn with the origin near their centre.
@@ -246,7 +247,8 @@ The `content` of `rf` and `spice` documents.
 
   The same file can therefore behave differently on two machines with different libraries; the flags exist to make that visible.
 - `components[].parameters` holds only values that differ from the definition's defaults.
-- Ports, grounds and sources are ordinary components from a built-in library, not special item types.
+- Ports, grounds, sources and variable controls are ordinary components from a built-in library, not special item types.
+- A switch saved before the control table existed has a `select` parameter (an expression giving the throw number, `0`: use `state`). On load it becomes `control` with an empty `map`, which means the same.
 - Items are written sorted by identifier.
 - `simulation` (optional) holds analysis setups and plot definitions, section 5.1.
 - `titleBlock` (optional) holds the title-block fields printed on pages and PDF exports: `title`, `revision`, `author`, `company` (strings; empty fields are not written).

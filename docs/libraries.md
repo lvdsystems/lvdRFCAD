@@ -39,7 +39,7 @@ The validator enforces the file format and also this document: a component whose
 - **Implicit ground**: RF circuit elements (`rf-circuit` library) and RF behavioural blocks draw only their signal pins. Every port voltage is referenced to an implicit ground, which is the global net `0` (the net of `basic:ground`). One-pin parts (stubs, ports, terminations, sources, antennas) therefore connect from their pin to ground.
 - **Pin order** in a component is the order of the S-parameter ports and of the netlist.
 - **Canonical parameter names** used wherever applicable: `gain` (dB), `nf` (dB), `oip3`, `iip3`, `op1db`, `oip2` (dBm), `il` (dB), `isolation` (dB), `z0` (ohm), `freq` (Hz), `power` (dBm), and `fmin` / `fmax` (Hz) for an operating range. `fmin` / `fmax` are reserved for this meaning; no built-in block uses them yet.
-- **Components without a model**: `basic:ground` (`netName`) and `basic:sheet_port` (`role: "sheet-port"`) only define connectivity. Analyses must skip them instead of reporting them as unsupported.
+- **Components without a model**: `basic:ground` (`netName`) and `basic:sheet_port` (`role: "sheet-port"`) only define connectivity, and `basic:variable_control` (`role: "variable-control"`) is a control on the sheet. Analyses must skip them instead of reporting them as unsupported; the netlist leaves the variable control out.
 - **Substrate parts** (`rf-circuit:substrate`, element `substrate`) have no pins and no circuit model. The netlist takes them out of the component list and hands their values to the parts that name them (see [Substrates](#substrates)); no analysis, rule check or netlister sees them as components.
 
 ## basic
@@ -116,6 +116,16 @@ Hierarchical port, `"role": "sheet-port"`. One pin `p`. No model.
 |---|---|---|---|
 | `name` | | `P1` | Port name (`"text": true`, shown); becomes the pin name of the sheet symbol |
 
+### variable_control (VC)
+
+A selector for a schematic variable, `"role": "variable-control"`. No pins, no model, no visible reference. It shows `name = value` between two arrows.
+
+| Parameter | Unit | Default | Meaning |
+|---|---|---|---|
+| `variable` | | (empty) | Name of the variable of this sheet (`"text": true`) |
+
+A click on an arrow sets the variable to the next or previous value found in the tables of the switches that the variable controls on the sheet (see [Switch control](#switch-control)), wrapping around; when no switch uses the variable it adds or subtracts 1. A variable that does not exist yet is created. Each click is one undo step.
+
 ## rf-system
 
 Behavioural blocks, each with the model `{"kind": "rf-behavioural", "block": "<block>"}` where `<block>` equals the component id, except the S-parameter blocks, which use `{"kind": "sparameters", "file": "{file}"}`. Two-port blocks have `in` on the left and `out` on the right. Parameters marked (shown) are drawn next to the symbol.
@@ -131,7 +141,7 @@ Behavioural blocks, each with the model `{"kind": "rf-behavioural", "block": "<b
 | `splitter` | SPL | in, out1, out2 | `il` dB 0.5 (shown), `isolation` dB 20, `imbalance` dB 0.1, `phase_imbalance` deg 1, `il_slope` dB/GHz 0, `freq` Hz 1GHz, `rl_in` dB 0, `rl_out` dB 0, `z0` ohm 50 | `splitter` |
 | `combiner` | CMB | in1, in2, out | `il` dB 0.5 (shown), `isolation` dB 20, `imbalance` dB 0.1, `phase_imbalance` deg 1, `il_slope` dB/GHz 0, `freq` Hz 1GHz, `rl_in` dB 0, `rl_out` dB 0, `z0` ohm 50 | `combiner` |
 | `coupler` | DC | in, out, cpl, iso | `coupling` dB 20 (shown), `directivity` dB 25, `il` dB 0.3, `il_slope` dB/GHz 0, `freq` Hz 1GHz, `rl` dB 0, `z0` ohm 50 | `coupler` |
-| `switch_spdt` | SW | com, t1, t2 | `state` t1 (shown; t1, t2), `select` 0, `il` dB 0.5, `isolation` dB 30, `il_slope` dB/GHz 0, `freq` Hz 1GHz, `rl_in` dB 0, `rl_out` dB 0, `z0` ohm 50 | `switch_spdt` |
+| `switch_spdt` | SW | com, t1, t2 | `state` t1 (shown; t1, t2), `control` (text, empty), `map` (text, empty), `il` dB 0.5, `isolation` dB 30, `il_slope` dB/GHz 0, `freq` Hz 1GHz, `rl_in` dB 0, `rl_out` dB 0, `z0` ohm 50 | `switch_spdt` |
 | `isolator` | ISO | in, out | `il` dB 0.5 (shown), `isolation` dB 20, `il_slope` dB/GHz 0, `freq` Hz 1GHz, `rl_in` dB 0, `rl_out` dB 0, `z0` ohm 50 | `isolator` |
 | `circulator` | CIR | p1, p2, p3 | `il` dB 0.5 (shown), `isolation` dB 20, `z0` ohm 50 | `circulator` |
 | `cable` | CBL | in, out | `length` m 1 (shown), `loss_per_m` dB/m 0.5, `freq` Hz 1GHz, `il` dB 0.1, `vf` 0.7, `il_slope` dB/GHz 0, `rl_in` dB 0, `rl_out` dB 0, `z0` ohm 50 | `cable` |
@@ -153,11 +163,29 @@ Behavioural blocks, each with the model `{"kind": "rf-behavioural", "block": "<b
 | `balun` | BAL | unbal, bal_p, bal_n | `il` dB 0.5 (shown), `isolation` dB 20, `imbalance` dB 0.2, `phase_imbalance` deg 2, `il_slope` dB/GHz 0, `freq` Hz 1GHz, `rl_in` dB 0, `rl_out` dB 0, `z0` ohm 50 | `balun` |
 | `hybrid_90` | HYB | in, out0, out90, iso | `il` dB 0.3 (shown), `isolation` dB 30, `imbalance` dB 0.2, `phase_imbalance` deg 2, `il_slope` dB/GHz 0, `freq` Hz 1GHz, `rl` dB 0, `z0` ohm 50 | `hybrid_90` |
 | `hybrid_180` | HYB | sum, diff, p1, p2 | `il` dB 0.3 (shown), `isolation` dB 30, `imbalance` dB 0.2, `phase_imbalance` deg 2, `il_slope` dB/GHz 0, `freq` Hz 1GHz, `rl` dB 0, `z0` ohm 50 | `hybrid_180` |
-| `switch_sp3t` | SW | com, t1, t2, t3 | `state` t1 (shown; t1, t2, t3), `select` 0, `il` dB 0.6, `isolation` dB 30, `il_slope` dB/GHz 0, `freq` Hz 1GHz, `rl_in` dB 0, `rl_out` dB 0, `z0` ohm 50 | `switch_sp3t` |
-| `switch_sp4t` | SW | com, t1, t2, t3, t4 | `state` t1 (shown; t1 .. t4), `select` 0, `il` dB 0.8, `isolation` dB 30, `il_slope` dB/GHz 0, `freq` Hz 1GHz, `rl_in` dB 0, `rl_out` dB 0, `z0` ohm 50 | `switch_sp4t` |
+| `switch_sp3t` | SW | com, t1, t2, t3 | `state` t1 (shown; t1, t2, t3), `control` (text, empty), `map` (text, empty), `il` dB 0.6, `isolation` dB 30, `il_slope` dB/GHz 0, `freq` Hz 1GHz, `rl_in` dB 0, `rl_out` dB 0, `z0` ohm 50 | `switch_sp3t` |
+| `switch_sp4t` | SW | com, t1, t2, t3, t4 | `state` t1 (shown; t1 .. t4), `control` (text, empty), `map` (text, empty), `il` dB 0.8, `isolation` dB 30, `il_slope` dB/GHz 0, `freq` Hz 1GHz, `rl_in` dB 0, `rl_out` dB 0, `z0` ohm 50 | `switch_sp4t` |
 | `limiter` | LIM | in, out | `limit` dBm 10 (shown), `il` dB 0.5, `il_slope` dB/GHz 0, `freq` Hz 1GHz, `rl_in` dB 0, `rl_out` dB 0, `z0` ohm 50 | `limiter` |
 | `detector` | DET | in | `sensitivity` dBm -50 (shown), `dynamic_range` dB 50, `z0` ohm 50 | `detector` |
 | `diplexer` | DPX | com, low, high | `crossover` Hz 1GHz (shown), `order` 3, `il` dB 0.3, `z0` ohm 50 | `diplexer` |
+
+### Switch control
+
+The position of `switch_spdt`, `switch_sp3t` and `switch_sp4t` (and of any part with the `state` choices `t1` ... `tN` and pins of the same names) comes from three parameters:
+
+| Parameter | Meaning |
+|---|---|
+| `state` | The fixed throw, used while `control` is empty |
+| `control` | Empty, or what drives the switch: normally the name of a schematic variable such as `band`; an expression is allowed |
+| `map` | The switch table from control values to throws: `value:throw` entries separated by commas, for example `1:t1, 2:t2, 3:t2`. Several values may select the same throw. Empty: the control value is the throw number itself |
+
+Examples: a bypass pair `control` = `amp`, `map` = `1:t1, 0:t2` on both switches; a five-band selection through an SPDT and an SP4T, both with `control` = `band`, `map` = `1:t1, 2:t2, 3:t2, 4:t2, 5:t2` and `1:t1, 2:t1, 3:t2, 4:t3, 5:t4`.
+
+- The symbol draws its blade on the selected throw, and a controlled switch shows `band = 4 → t3` under it instead of the state.
+- A click on a contact of the symbol selects that throw: a fixed switch changes its `state`; a controlled one sets its variable to the first table value of that throw, so every switch on the same variable follows. This needs a plain variable name as `control`.
+- A control value that is not in the table, or not a throw number when there is no table, is an error of the rule check and of the analyses.
+- In a sub-sheet the control is evaluated like any parameter: with the variables of the sheet instance, which the parent block may override.
+- `select`, the throw-number expression of releases up to 0.5.0, is read as `control` without a table.
 
 S-parameter blocks: pin `pK` is Touchstone port K. The file is a Touchstone file with the matching number of ports, relative to the project folder; an empty `file` is an error at analysis time. On `nport4`, p1/p2 are on top (left/right) and p3/p4 below.
 

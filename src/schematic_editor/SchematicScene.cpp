@@ -1,6 +1,7 @@
 #include "schematic_editor/SchematicScene.h"
 
 #include "core/Document.h"
+#include "core/SwitchControl.h"
 #include "schematic_editor/SchematicItems.h"
 
 #include <QPainter>
@@ -38,6 +39,15 @@ SchematicScene::SchematicScene(Project *project, Document *document, QObject *pa
     connect(m_schematic, &Schematic::itemChanged, this, &SchematicScene::updateItemFor);
     connect(m_schematic, &Schematic::itemRemoved, this, &SchematicScene::removeItemFor);
     connect(m_schematic, &Schematic::changed, this, &SchematicScene::scheduleConnectivity);
+    // Switches and variable controls show the variables: redraw them.
+    connect(m_schematic, &Schematic::variablesChanged, this, [this] {
+        m_variablesValid = false;
+        for (SchematicItem *item : std::as_const(m_items)) {
+            auto *component = qgraphicsitem_cast<ComponentItem *>(item);
+            if (component && component->showsVariables())
+                component->setComponent(component->component(), component->resolution());
+        }
+    });
 
     if (LibraryManager *libraries = m_project->libraryManager())
         connect(libraries, &LibraryManager::librariesChanged, this, [this] { invalidateDefinitions(); });
@@ -103,6 +113,15 @@ Resolution SchematicScene::resolution(const QString &key)
     const Resolution resolved = m_project->resolve(*m_schematic, key);
     m_resolutions.insert(key, resolved);
     return resolved;
+}
+
+const Expression::Lookup &SchematicScene::variables()
+{
+    if (!m_variablesValid) {
+        m_variables = sheetVariables(*m_schematic);
+        m_variablesValid = true;
+    }
+    return m_variables;
 }
 
 DefinitionLookup SchematicScene::lookup()

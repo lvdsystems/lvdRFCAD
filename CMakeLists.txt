@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(lvdRFcad VERSION 0.5.0 DESCRIPTION "RF, SPICE and antenna design CAD" LANGUAGES CXX)
+project(lvdRFcad VERSION 0.6.0 DESCRIPTION "RF, SPICE and antenna design CAD" LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

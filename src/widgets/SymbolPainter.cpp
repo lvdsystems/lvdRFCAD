@@ -59,6 +59,8 @@ void SymbolPainter::paint(QPainter &painter, const Symbol &symbol, const Options
     };
 
     for (const SymbolGraphic &graphic : symbol.graphics) {
+        if (graphic.throwNumber > 0 && options.selectedThrow > 0 && graphic.throwNumber != options.selectedThrow)
+            continue;
         painter.setPen(pen);
         switch (graphic.type) {
         case SymbolGraphic::Type::Line: {

@@ -390,7 +390,8 @@
                     "shown": true,
                     "choices": ["t1", "t2"]
                 },
-                { "name": "select", "label": "Throw number from an expression (0: use the selected throw)", "unit": "", "default": "0" },
+                { "name": "control", "label": "Controlled by (a variable; empty: fixed on the selected throw)", "unit": "", "default": "", "text": true },
+                { "name": "map", "label": "Switch table (value:throw, ...; empty: the value is the throw number)", "unit": "", "default": "", "text": true },
                 { "name": "il", "label": "Insertion loss", "unit": "dB", "default": "0.5" },
                 { "name": "isolation", "label": "Isolation", "unit": "dB", "default": "30" },
                 { "name": "il_slope", "label": "Insertion loss slope around freq", "unit": "dB/GHz", "default": "0" },
@@ -403,7 +404,8 @@
                 "graphics": [
                     { "type": "line", "points": [[-20, 0], [-12, 0]] },
                     { "type": "circle", "center": [-10, 0], "radius": 2, "fill": "outline" },
-                    { "type": "line", "points": [[-9, -2], [8, -9]] },
+                    { "type": "line", "points": [[-8, -1], [8, -9]], "throw": 1 },
+                    { "type": "line", "points": [[-8, 1], [8, 9]], "throw": 2 },
                     { "type": "circle", "center": [10, -10], "radius": 2, "fill": "none" },
                     { "type": "circle", "center": [10, 10], "radius": 2, "fill": "none" },
                     { "type": "line", "points": [[12, -10], [20, -10]] },
@@ -1210,7 +1212,8 @@
                     "shown": true,
                     "choices": ["t1", "t2", "t3"]
                 },
-                { "name": "select", "label": "Throw number from an expression (0: use the selected throw)", "unit": "", "default": "0" },
+                { "name": "control", "label": "Controlled by (a variable; empty: fixed on the selected throw)", "unit": "", "default": "", "text": true },
+                { "name": "map", "label": "Switch table (value:throw, ...; empty: the value is the throw number)", "unit": "", "default": "", "text": true },
                 { "name": "il", "label": "Insertion loss", "unit": "dB", "default": "0.6" },
                 { "name": "isolation", "label": "Isolation", "unit": "dB", "default": "30" },
                 { "name": "il_slope", "label": "Insertion loss slope around freq", "unit": "dB/GHz", "default": "0" },
@@ -1223,7 +1226,9 @@
                 "graphics": [
                     { "type": "line", "points": [[-20, 0], [-12, 0]] },
                     { "type": "circle", "center": [-10, 0], "radius": 2, "fill": "outline" },
-                    { "type": "line", "points": [[-9, -2], [8, -18]] },
+                    { "type": "line", "points": [[-8, -2], [8, -18]], "throw": 1 },
+                    { "type": "line", "points": [[-7, 0], [7, 0]], "throw": 2 },
+                    { "type": "line", "points": [[-8, 2], [8, 18]], "throw": 3 },
                     { "type": "circle", "center": [10, -20], "radius": 2, "fill": "none" },
                     { "type": "circle", "center": [10, 0], "radius": 2, "fill": "none" },
                     { "type": "circle", "center": [10, 20], "radius": 2, "fill": "none" },
@@ -1266,7 +1271,8 @@
                     "shown": true,
                     "choices": ["t1", "t2", "t3", "t4"]
                 },
-                { "name": "select", "label": "Throw number from an expression (0: use the selected throw)", "unit": "", "default": "0" },
+                { "name": "control", "label": "Controlled by (a variable; empty: fixed on the selected throw)", "unit": "", "default": "", "text": true },
+                { "name": "map", "label": "Switch table (value:throw, ...; empty: the value is the throw number)", "unit": "", "default": "", "text": true },
                 { "name": "il", "label": "Insertion loss", "unit": "dB", "default": "0.8" },
                 { "name": "isolation", "label": "Isolation", "unit": "dB", "default": "30" },
                 { "name": "il_slope", "label": "Insertion loss slope around freq", "unit": "dB/GHz", "default": "0" },
@@ -1279,7 +1285,10 @@
                 "graphics": [
                     { "type": "line", "points": [[-20, 0], [-12, 0]] },
                     { "type": "circle", "center": [-10, 0], "radius": 2, "fill": "outline" },
-                    { "type": "line", "points": [[-9, -2], [8, -28]] },
+                    { "type": "line", "points": [[-9, -2], [9, -28]], "throw": 1 },
+                    { "type": "line", "points": [[-8, -1], [8, -9]], "throw": 2 },
+                    { "type": "line", "points": [[-8, 1], [8, 9]], "throw": 3 },
+                    { "type": "line", "points": [[-9, 2], [9, 28]], "throw": 4 },
                     { "type": "circle", "center": [10, -30], "radius": 2, "fill": "none" },
                     { "type": "circle", "center": [10, -10], "radius": 2, "fill": "none" },
                     { "type": "circle", "center": [10, 10], "radius": 2, "fill": "none" },

@@ -437,6 +437,28 @@
                 "valueAt": [0, 20]
             },
             "role": "sheet-port"
+        },
+        {
+            "id": "variable_control",
+            "name": "Variable control",
+            "category": "Controls",
+            "description": "Shows a variable of the schematic; its arrows step it through the values of the switches it controls",
+            "referencePrefix": "VC",
+            "pins": [],
+            "parameters": [
+                { "name": "variable", "label": "Variable", "unit": "", "default": "", "text": true }
+            ],
+            "symbol": {
+                "graphics": [
+                    { "type": "rect", "from": [-60, -10], "to": [60, 10], "fill": "background" },
+                    { "type": "polygon", "points": [[-55, 0], [-47, -6], [-47, 6]], "fill": "outline", "step": -1 },
+                    { "type": "polygon", "points": [[55, 0], [47, -6], [47, 6]], "fill": "outline", "step": 1 }
+                ],
+                "pins": [],
+                "referenceAt": [0, -20],
+                "valueAt": [0, 0]
+            },
+            "role": "variable-control"
         }
     ]
 }

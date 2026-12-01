@@ -1,5 +1,6 @@
 #include "rfsim/SignalChain.h"
 
+#include "core/SwitchControl.h"
 #include "rfdata/NetworkMath.h"
 #include "rfsim/BlockModels.h"
 
@@ -125,11 +126,9 @@ QList<int> exitPins(const FlatComponent &component, const QString &kind, int ent
         if (in != QLatin1String("com"))
             return {index("com")};
         // The selected throw first, then the others in order.
-        QString state = component.parameterText.value(QStringLiteral("state"));
-        // `select`, a throw number from an expression, overrides the state (see ElementModels).
-        if (const long number = std::lround(component.parameterValues.value(QStringLiteral("select"), 0.0));
-            number >= 1 && number <= throws)
-            state = QStringLiteral("t%1").arg(number);
+        // The fixed `state`, or the throw its `control` selects (core/SwitchControl.h).
+        const QString state = QStringLiteral("t%1").arg(
+            switchPosition(throws, component.parameterText, component.parameterValues).throwNumber);
         QList<int> result;
         for (int k = 1; k <= throws; ++k) {
             const int pin = pinIndex(component, QStringLiteral("t%1").arg(k));

@@ -141,6 +141,9 @@ private:
     QString netSeedAt(QPoint viewportPos, SchematicItem *item) const;
     bool highlightSeed(const QString &seed);
     void setHover(SchematicItem *item);
+    // Performs the click target of a component at a sheet position (a switch
+    // throw, a variable control arrow). False when there is none.
+    bool activateTarget(const QString &id, QPointF sheetPoint);
     void updateCursorShape();
     void setCursorPoint(QPoint viewportPos);
 
@@ -200,6 +203,7 @@ private:
     QPoint m_panLast;
     bool m_spaceHeld = false;
     QString m_hoverId;
+    bool m_overTarget = false; // the pointer is on a click target
     QString m_hoverNet;
 
     // Placement

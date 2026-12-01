@@ -60,7 +60,12 @@ SYMBOL_PIN_KEYS = {"pin", "at", "length", "direction"}
 DIRECTIONS = {"left", "right", "up", "down"}
 FILLS = {"none", "outline", "background"}
 ANCHORS = {"left", "center", "right"}
-ROLES = {"sheet-port"}
+ROLES = {"sheet-port", "variable-control"}
+
+# Optional on every graphics primitive (docs/file-format.md section 4.3):
+# "throw" (drawn only while that switch throw is selected) and "step" (an
+# arrow of a variable control).
+GRAPHICS_OPTIONAL = {"throw", "step"}
 
 # Fields per graphics primitive (all required; "type" is implied).
 GRAPHICS = {
@@ -106,7 +111,7 @@ BLOCKS = {
     "splitter": ["il", "isolation", "imbalance", "phase_imbalance", "z0"],
     "combiner": ["il", "isolation", "imbalance", "phase_imbalance", "z0"],
     "coupler": ["coupling", "directivity", "il", "z0"],
-    "switch_spdt": ["state", "il", "isolation", "z0"],
+    "switch_spdt": ["state", "control", "map", "il", "isolation", "z0"],
     "isolator": ["il", "isolation", "z0"],
     "circulator": ["il", "isolation", "z0"],
     "cable": ["length", "loss_per_m", "freq", "il", "vf", "z0"],
@@ -124,8 +129,8 @@ BLOCKS = {
     "balun": ["il", "isolation", "imbalance", "phase_imbalance", "z0"],
     "hybrid_90": ["il", "isolation", "imbalance", "phase_imbalance", "z0"],
     "hybrid_180": ["il", "isolation", "imbalance", "phase_imbalance", "z0"],
-    "switch_sp3t": ["state", "il", "isolation", "z0"],
-    "switch_sp4t": ["state", "il", "isolation", "z0"],
+    "switch_sp3t": ["state", "control", "map", "il", "isolation", "z0"],
+    "switch_sp4t": ["state", "control", "map", "il", "isolation", "z0"],
     "limiter": ["limit", "il", "z0"],
     "detector": ["sensitivity", "dynamic_range", "z0"],
     "diplexer": ["crossover", "order", "il", "z0"],
@@ -279,8 +284,10 @@ class Checker:
         if isinstance(c.get("pins"), list):
             pinless_ok = any(isinstance(m, dict) and m.get("kind") == "rf-element" and m.get("element") == "substrate"
                              for m in c.get("models", []) if isinstance(c.get("models"), list))
+            pinless_ok = pinless_ok or c.get("role") == "variable-control"
             if not c["pins"] and not pinless_ok:
-                self.error(where + ": pins", "a component needs at least one pin (only a substrate may have none)")
+                self.error(where + ": pins",
+                           "a component needs at least one pin (only a substrate or a variable control may have none)")
             for j, p in enumerate(c["pins"]):
                 if not isinstance(p, dict) or not isinstance(p.get("name"), str) or not p["name"]:
                     self.error("%s: pins[%d]" % (where, j), "must be an object with a non-empty name")
@@ -349,6 +356,15 @@ class Checker:
                     self.error(where + ": role", "a sheet port must have exactly one pin")
                 if "name" not in params:
                     self.error(where + ": role", "a sheet port needs a 'name' parameter")
+            elif c["role"] == "variable-control":
+                if pins:
+                    self.error(where + ": role", "a variable control has no pins")
+                if "variable" not in params:
+                    self.error(where + ": role", "a variable control needs a 'variable' parameter")
+                steps = sorted(g.get("step") for g in c.get("symbol", {}).get("graphics", [])
+                               if isinstance(g, dict) and "step" in g)
+                if steps != [-1, 1]:
+                    self.error(where + ": role", "a variable control needs one graphic with step -1 and one with step 1")
 
     # ------------------------------------------------------------ parameter
     def check_parameter(self, pw, p):
@@ -454,8 +470,12 @@ class Checker:
             return
         fields = GRAPHICS[t]
         for k in item:
-            if k != "type" and k not in fields:
+            if k != "type" and k not in fields and k not in GRAPHICS_OPTIONAL:
                 self.error(gw, "field %r does not belong to a %s" % (k, t))
+        if "throw" in item and (not is_int(item["throw"]) or item["throw"] < 1):
+            self.error(gw + ": throw", "must be a throw number, 1 or more")
+        if "step" in item and item["step"] not in (-1, 1):
+            self.error(gw + ": step", "must be -1 or 1")
         for k in fields:
             if k not in item:
                 self.error(gw, "%s needs field %r" % (t, k))

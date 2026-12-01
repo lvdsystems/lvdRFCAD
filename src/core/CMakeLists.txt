@@ -28,6 +28,7 @@ add_library(lvdcore STATIC
     StandardValues.cpp
     StandardValues.h
     Substrates.cpp
+    SwitchControl.cpp
     Substrates.h
     UndoStack.cpp
     UndoStack.h

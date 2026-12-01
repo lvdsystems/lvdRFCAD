@@ -39,8 +39,8 @@ lvd RF cad runs on 64-bit Windows 10 and 11. Two packages are available:
 
 | Package | Use it when |
 |---|---|
-| `lvdRFcad-0.5.0-setup.exe` | You want a normal installation with a Start menu entry. Project files (`.lvdproj`) then open with a double-click. The installer asks whether to install for all users (administrator rights) or only for you. |
-| `lvdRFcad-0.5.0-win64.zip` | You cannot install software, or want several versions side by side. Unpack the ZIP anywhere and run `lvdrfcad.exe`. Nothing is written outside that folder except your settings. |
+| `lvdRFcad-0.6.0-setup.exe` | You want a normal installation with a Start menu entry. Project files (`.lvdproj`) then open with a double-click. The installer asks whether to install for all users (administrator rights) or only for you. |
+| `lvdRFcad-0.6.0-win64.zip` | You cannot install software, or want several versions side by side. Unpack the ZIP anywhere and run `lvdrfcad.exe`. Nothing is written outside that folder except your settings. |
 
 Both packages contain everything needed, including Python, the ngspice simulator (`ngspice` folder) and the openEMS full-wave solver (`openems` folder); nothing else has to be installed. Uninstall from *Settings → Apps*, or delete the unpacked folder.
 
@@ -79,6 +79,7 @@ A **project** is a folder that holds a project file (`.lvdproj`) and its documen
 
 - *File → New Project* asks for a name and a location and creates the folder.
 - *File → New Document* adds a document to the open project.
+- *File → Recent Projects* lists the last ten projects, the most recent first; the first entry is the project you used last. A project whose file no longer exists is greyed out, and *Clear List* empties the list.
 - Double-click a document in the Project panel to open it.
 - *File → Save* (Ctrl+S) saves the current document; *Save All* (Ctrl+Shift+S) saves the project and every modified document. A modified document shows `*` in its tab.
 
@@ -133,6 +134,7 @@ Everything snaps to a 10-unit grid.
 | Action | How |
 |---|---|
 | Select | Click; Shift/Ctrl+click adds; drag a rectangle (left to right: items fully inside; right to left: items touched) |
+| Set a switch | Click a contact of a switch symbol: the blade moves to that throw. A switch can instead follow a variable: in its properties choose the variable under *Controlled by* and fill the *Switch table* (the **...** button) with the throw for each value; the symbol then shows `band = 4 → t3`, and a click on a contact sets the variable, so all switches on that variable move together. Place a **Variable control** (Library → Controls) to show a variable on the sheet and step it with its arrows. |
 | Move | Drag the selection. Wires attached to moved pins stretch and stay at right angles. Arrow keys move by one grid step, Shift+arrow by five. |
 | Rotate, mirror | **R**, **X** |
 | Copy, paste, duplicate | Ctrl+C, Ctrl+V (the copy follows the mouse until you click), Ctrl+D |
@@ -424,7 +426,7 @@ The budget analysis follows a signal through a chain of blocks and reports, per 
 *New Analysis → RF Budget Analysis…*
 
 - **Start**: the chain starts at a source or a DAC, at port 1 or at an antenna (automatic), or at the component you choose.
-- **Path**: normally traced automatically to the load (termination, ADC, detector, port or antenna). At a splitter, coupler, hybrid or circulator the automatic path takes the first output and warns; a switch follows its `state`, a diplexer the band of the signal. To choose, use *Trace* and pick the exit pin of that component (written `SPL1.out2`).
+- **Path**: normally traced automatically to the load (termination, ADC, detector, port or antenna). At a splitter, coupler, hybrid or circulator the automatic path takes the first output and warns; a switch follows its selected throw (its `state`, or the throw its control variable selects), a diplexer the band of the signal. To choose, use *Trace* and pick the exit pin of that component (written `SPL1.out2`).
 - **Frequency** and **power** of the input signal: taken from the source block, or typed here. **A port or an antenna has no frequency or power: enter them here.**
 - **Bandwidth**: the noise bandwidth for noise power, SNR and dynamic range.
 - **Mismatch**: *actual S-parameters* includes reflections between stages; *ideal* cascades matched stages.
@@ -496,7 +498,7 @@ All noise adds up: the table's *SNR* row combines thermal noise, phase noise and
 - A **DAC** starts a transmit chain. Its output power is full scale − backoff, less the sinc roll-off 20·log10|sinc(f/fs)|. The noise at the input is the DAC's noise density × bandwidth instead of kTB; set `nsd` = 0 to use the quantisation floor. The budget shows the first image at fs − f and its level after every stage, so you can check the reconstruction filter.
 - A **detector** ends a chain. The budget reports how far the signal is above its sensitivity and below the top of its dynamic range.
 - A **limiter** passes small signals with its loss; its `limit` acts as a hard compression point.
-- **Hybrids, balun, SP3T/SP4T switches, bias tee, DC block, diplexer**: see `docs/libraries.md`. The budget follows a switch's `state` (or its `select`, a throw number from an expression such as a variable `band`) and a diplexer's band; a balun counts the power of both balanced pins.
+- **Hybrids, balun, SP3T/SP4T switches, bias tee, DC block, diplexer**: see `docs/libraries.md`. The budget follows a switch's selected throw and a diplexer's band; a balun counts the power of both balanced pins.
 - **Return loss and slopes.** Most blocks have `rl_in` / `rl_out` (0 = ideal match) and an insertion-loss slope in dB/GHz around `freq`; the amplifier has `gain_slope` and `nf_slope`. With *actual S-parameters* the budget includes the reflections between stages. For measured curves, use a Touchstone block instead.
 
 ### 10.6 Notes

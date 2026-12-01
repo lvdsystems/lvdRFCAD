@@ -285,6 +285,21 @@ std::unique_ptr<Schematic> Schematic::fromJson(const QJsonObject &content, QStri
             schematic->m_cache.insert(it.key(), std::make_shared<const ComponentDefinition>(std::move(*definition)));
     }
 
+    // Switches made before the control table (core/SwitchControl.h) had a
+    // `select` expression giving the throw number, 0 meaning "use state". It
+    // is now `control` without a table.
+    for (PlacedComponent &component : schematic->m_components) {
+        const auto select = component.parameters.constFind(QStringLiteral("select"));
+        const DefinitionPtr cached = schematic->m_cache.value(component.definition);
+        if (select == component.parameters.cend() || !cached || !cached->parameter(QStringLiteral("select"))
+            || !cached->parameter(QStringLiteral("state")) || cached->parameter(QStringLiteral("control")))
+            continue;
+        const QString text = select->trimmed();
+        component.parameters.remove(QStringLiteral("select"));
+        if (!text.isEmpty() && text != QLatin1String("0") && !component.parameters.contains(QStringLiteral("control")))
+            component.parameters.insert(QStringLiteral("control"), text);
+    }
+
     schematic->m_nextId = std::max(content.value(QStringLiteral("nextId")).toInt(1), highestId + 1);
     return schematic;
 }

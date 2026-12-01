@@ -24,7 +24,7 @@ class NgspiceEngine final : public SpiceEngine
 public:
     static NgspiceEngine &instance();
 
-    // Folder holding ngspice.dll and lib/ngspice/*.cm. Default: "ngspice"
+    // Folder holding ngspice.dll (libngspice.so.0 on Linux) and lib/ngspice/*.cm. Default: "ngspice"
     // next to the application, or one level up (development builds).
     static void setRuntimeFolder(const QString &folder);
     static QString runtimeFolder();

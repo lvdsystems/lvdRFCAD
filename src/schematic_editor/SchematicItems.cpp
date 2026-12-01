@@ -2,6 +2,7 @@
 
 #include "core/Connectivity.h"
 #include "core/Expression.h"
+#include "core/SwitchControl.h"
 #include "schematic_editor/SchematicScene.h"
 
 #include <QPainter>
@@ -191,6 +192,36 @@ void ComponentItem::setComponent(const PlacedComponent &component, const Resolut
     m_body = m_transform.mapRect(SymbolPainter::boundingRect(symbol()));
     if (!m_resolution.definition)
         m_unconnected.clear();
+
+    // Switches follow their state or control; variable controls show a variable.
+    m_throw = 1;
+    m_controlLine.clear();
+    m_showsVariables = false;
+    if (const ComponentDefinition *definition = m_resolution.definition.get()) {
+        const QString arrow = QStringLiteral(" %1 ").arg(QChar(0x2192));
+        if (definition->isVariableControl()) {
+            m_showsVariables = true;
+            const QString variable = parameterText(component, *definition, QStringLiteral("variable")).trimmed();
+            if (variable.isEmpty()) {
+                m_controlLine = QStringLiteral("(variable)");
+            } else {
+                const auto value = m_owner->variables()(variable);
+                m_controlLine = variable + QStringLiteral(" = ") + (value ? formatControlValue(*value) : QStringLiteral("?"));
+            }
+        } else if (switchThrows(*definition) > 0) {
+            m_showsVariables = true;
+            const SwitchPosition position = switchPosition(component, *definition, m_owner->variables());
+            m_throw = position.throwNumber;
+            if (position.controlled) {
+                QString control = parameterText(component, *definition, QStringLiteral("control")).trimmed();
+                if (control.isEmpty())
+                    control = parameterText(component, *definition, QStringLiteral("select")).trimmed();
+                const auto value = Expression::parse(control).evaluate(m_owner->variables());
+                m_controlLine = control + QStringLiteral(" = ") + (value ? formatControlValue(*value) : QStringLiteral("?"))
+                                + arrow + (position.error.isEmpty() ? QStringLiteral("t%1").arg(m_throw) : QStringLiteral("?"));
+            }
+        }
+    }
     layoutTexts();
     setPos(component.at);
     update();
@@ -204,7 +235,7 @@ void ComponentItem::layoutTexts()
     const ComponentDefinition *definition = m_resolution.definition.get();
 
     // Power symbols such as ground carry no visible reference.
-    if (!definition || definition->netName.isEmpty()) {
+    if (!definition || (definition->netName.isEmpty() && !definition->isVariableControl())) {
         const QPointF at = m_transform.map(QPointF(sym.referenceAt));
         m_texts.append(TextLine{at, m_component.reference, anchorFor(at, m_body), s.referenceTextSize, true});
     }
@@ -219,6 +250,10 @@ void ComponentItem::layoutTexts()
                 shown.append(&parameter);
         }
         for (const ParameterDefinition *parameter : shown) {
+            // A variable control shows only its line; a controlled switch shows the control, not the state.
+            if (definition->isVariableControl()
+                || (!m_controlLine.isEmpty() && parameter->name == QLatin1String("state")))
+                continue;
             const QString text = parameterText(m_component, *definition, parameter->name).trimmed();
             if (text.isEmpty())
                 continue;
@@ -227,6 +262,8 @@ void ComponentItem::layoutTexts()
                 line = parameter->name + QLatin1Char('=') + line;
             values.append(line);
         }
+        if (!m_controlLine.isEmpty())
+            values.append(m_controlLine);
     }
     if (!values.isEmpty()) {
         const QPointF at = m_transform.map(QPointF(sym.valueAt));
@@ -299,6 +336,39 @@ QString ComponentItem::pinAt(QPoint at) const
     return {};
 }
 
+ClickTarget ComponentItem::clickTargetAt(QPointF sheetPoint) const
+{
+    if (!m_resolution.definition)
+        return {};
+    const Symbol &sym = m_resolution.definition->symbol;
+    const QPointF point = m_transform.inverted().map(sheetPoint - QPointF(m_component.at));
+    for (const SymbolGraphic &graphic : sym.graphics) {
+        if (graphic.throwNumber <= 0 && graphic.step == 0)
+            continue;
+        QRectF area;
+        const auto add = [&area](QPointF p) { area = area.united(QRectF(p - QPointF(0.5, 0.5), QSizeF(1, 1))); };
+        if (graphic.step != 0) {
+            for (const QPoint &p : graphic.points)
+                add(p);
+            if (graphic.points.isEmpty())
+                add(graphic.center);
+            if (area.adjusted(-3, -3, 3, 3).contains(point)) {
+                // On screen the right (or upper) arrow steps forward, however the control is turned.
+                const QPoint ex = m_component.orientation().map(QPoint(1, 0));
+                return ClickTarget{ClickTarget::Kind::Step, ex.x() < 0 || ex.y() > 0 ? -graphic.step : graphic.step};
+            }
+            continue;
+        }
+        // From the contact (the far end of the blade) to the throw's pin.
+        add(graphic.points.isEmpty() ? graphic.center : graphic.points.last());
+        if (const SymbolPin *pin = sym.pin(QStringLiteral("t%1").arg(graphic.throwNumber)))
+            add(pin->at);
+        if (area.adjusted(-5, -5, 5, 5).contains(point))
+            return ClickTarget{ClickTarget::Kind::Throw, graphic.throwNumber};
+    }
+    return {};
+}
+
 void ComponentItem::setUnconnectedPins(const QSet<QString> &pins)
 {
     if (m_unconnected != pins) {
@@ -349,6 +419,7 @@ void ComponentItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *opt
     options.selected = drawSelected();
     options.missing = missing;
     options.unconnectedPins = m_unconnected;
+    options.selectedThrow = m_throw;
     m_owner->symbolPainter().paint(*painter, symbol(), options);
     painter->restore();
 

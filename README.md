@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>RF system and circuit design, SPICE simulation and antenna array design in one open-source desktop application.</b><br>
-  Free, GPL-3.0, Windows · current release <b>0.5.0</b>
+  Free, GPL-3.0, Windows · current release <b>0.6.0</b>
 </p>
 
 <p align="center">
@@ -134,7 +134,7 @@ lvd RF cad is not a replacement for a full commercial RF suite. It covers the ev
 
 ## Getting started
 
-1. **Download** the installer (`lvdRFcad-0.5.0-setup.exe`) or the portable ZIP (`lvdRFcad-0.5.0-win64.zip`). The ZIP needs no installation: unpack it and run `lvdrfcad.exe`.
+1. **Download** the installer (`lvdRFcad-0.6.0-setup.exe`) or the portable ZIP (`lvdRFcad-0.6.0-win64.zip`). The ZIP needs no installation: unpack it and run `lvdrfcad.exe`.
 2. **Open an example** with *Help > Open Examples Folder*. There are 20 example projects, including:
    - a superheterodyne receiver;
    - up- and down-converters;

@@ -77,9 +77,14 @@ public:
 
     void setWords(const QString &text)
     {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
         beginFilterChange();
         m_words = folded(text).split(QLatin1Char(' '), Qt::SkipEmptyParts);
         endFilterChange(QSortFilterProxyModel::Direction::Rows);
+#else // before Qt 6.10
+        m_words = folded(text).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        invalidateRowsFilter();
+#endif
     }
 
 protected:

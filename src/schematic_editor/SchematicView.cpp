@@ -1,6 +1,7 @@
 ﻿#include "schematic_editor/SchematicView.h"
 
 #include "core/Document.h"
+#include "core/SwitchControl.h"
 #include "schematic_editor/EditorSupport.h"
 #include "schematic_editor/SchematicItems.h"
 #include "schematic_editor/SchematicScene.h"
@@ -535,7 +536,7 @@ void SchematicView::updateCursorShape()
         shape = Qt::OpenHandCursor;
     else if (isPlacing() || m_floating || m_tool == Tool::Wire || m_tool == Tool::Label || m_tool == Tool::Text)
         shape = Qt::CrossCursor;
-    else if (m_tool == Tool::Highlight)
+    else if (m_tool == Tool::Highlight || m_overTarget)
         shape = Qt::PointingHandCursor;
     viewport()->setCursor(shape);
 }
@@ -1077,8 +1078,34 @@ void SchematicView::mouseMoveEvent(QMouseEvent *event)
         }
         return;
     }
-    if ((m_tool == Tool::Select || m_tool == Tool::Highlight) && !isPlacing())
-        setHover(itemAt(pos));
+    if ((m_tool == Tool::Select || m_tool == Tool::Highlight) && !isPlacing()) {
+        SchematicItem *item = itemAt(pos);
+        setHover(item);
+        auto *component = item ? qgraphicsitem_cast<ComponentItem *>(item) : nullptr;
+        const bool overTarget = m_tool == Tool::Select && component && component->clickTargetAt(mapToScene(pos));
+        if (overTarget != m_overTarget) {
+            m_overTarget = overTarget;
+            updateCursorShape();
+        }
+    }
+}
+
+bool SchematicView::activateTarget(const QString &id, QPointF sheetPoint)
+{
+    const ComponentItem *item = m_scene->componentItem(id);
+    const ClickTarget target = item ? item->clickTargetAt(sheetPoint) : ClickTarget{};
+    if (!target)
+        return false;
+    QString error;
+    if (target.kind == ClickTarget::Kind::Throw) {
+        selectSwitchThrow(*schematic(), m_scene->lookup(), id, target.value, &error);
+    } else if (const DefinitionPtr definition = item->resolution().definition) {
+        const QString variable = parameterText(item->component(), *definition, QStringLiteral("variable")).trimmed();
+        stepVariable(*schematic(), m_scene->lookup(), variable, target.value, &error);
+    }
+    if (!error.isEmpty())
+        Q_EMIT statusMessage(error);
+    return true;
 }
 
 void SchematicView::mouseReleaseEvent(QMouseEvent *event)
@@ -1094,6 +1121,8 @@ void SchematicView::mouseReleaseEvent(QMouseEvent *event)
         finishDrag(true);
     } else if (m_rubberBand) {
         finishRubberBand(mapToScene(event->position().toPoint()), event->modifiers());
+    } else if (!m_pressItemId.isEmpty() && activateTarget(m_pressItemId, m_pressScene)) {
+        // A click on a switch contact or a variable control arrow.
     } else if (m_pressSelectOnly && !m_pressItemId.isEmpty()) {
         m_scene->selectIds({m_pressItemId});
     }
@@ -1116,8 +1145,11 @@ void SchematicView::mouseDoubleClickEvent(QMouseEvent *event)
     // The first click already placed; a second one at the same spot would stack.
     if (m_tool != Tool::Select || isPlacing() || m_floating)
         return;
-    if (SchematicItem *item = itemAt(event->position().toPoint()))
-        editItem(item->id());
+    if (SchematicItem *item = itemAt(event->position().toPoint())) {
+        // Quick clicks on a click target keep acting on it instead of opening the properties.
+        if (!activateTarget(item->id(), mapToScene(event->position().toPoint())))
+            editItem(item->id());
+    }
 }
 
 void SchematicView::wheelEvent(QWheelEvent *event)

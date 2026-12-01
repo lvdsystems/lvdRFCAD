@@ -1,5 +1,6 @@
 #include "rfsim/ElementModels.h"
 
+#include "core/SwitchControl.h"
 #include "rfdata/Discontinuities.h"
 #include "rfdata/LineModels.h"
 #include "rfdata/NetworkMath.h"
@@ -918,22 +919,14 @@ std::optional<Element> buildElement(const FlatComponent &component, const std::v
     if ((block == QLatin1String("switch_spdt") || block == QLatin1String("switch_sp3t") || block == QLatin1String("switch_sp4t"))
         && requirePins(block == QLatin1String("switch_spdt") ? 3 : block == QLatin1String("switch_sp3t") ? 4 : 5)) {
         const int throws = element.ports - 1;
-        const QString state = p.text(QStringLiteral("state"));
-        int selected = 1;
-        for (int k = 1; k <= throws; ++k) {
-            if (state == QStringLiteral("t%1").arg(k))
-                selected = k;
+        // The fixed `state`, or the throw its `control` selects (core/SwitchControl.h).
+        const SwitchPosition position = switchPosition(throws, component.parameterText, component.parameterValues);
+        if (!position.error.isEmpty()) {
+            if (error)
+                *error = QStringLiteral("%1: %2").arg(component.path, position.error);
+            return std::nullopt;
         }
-        // `select` (an expression, 0 by default) overrides the state with a throw number.
-        if (const int number = static_cast<int>(std::lround(component.parameterValues.value(QStringLiteral("select"), 0.0)));
-            number != 0) {
-            if (number < 1 || number > throws) {
-                if (error)
-                    *error = QStringLiteral("select = %1 is not a throw of this switch (1 to %2)").arg(number).arg(throws);
-                return std::nullopt;
-            }
-            selected = number;
-        }
+        const int selected = position.throwNumber;
         const double il = p.nonNegative(QStringLiteral("il"));
         const double isolation = p.number(QStringLiteral("isolation"));
         std::vector<double> gamma(static_cast<size_t>(element.ports), gammaOf("rl_out"));

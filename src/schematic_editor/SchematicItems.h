@@ -60,6 +60,17 @@ private:
     bool m_ghost = false;
 };
 
+// What a click on a component does besides selecting it: a switch contact
+// selects that throw, an arrow of a variable control steps its variable.
+struct ClickTarget {
+    enum class Kind { None, Throw, Step };
+    Kind kind = Kind::None;
+    int value = 0; // throw number, or the step direction (-1, +1)
+
+    explicit operator bool() const { return kind != Kind::None; }
+    bool operator==(const ClickTarget &) const = default;
+};
+
 class ComponentItem : public SchematicItem
 {
 public:
@@ -81,6 +92,14 @@ public:
     void setUnconnectedPins(const QSet<QString> &pins);
     const QSet<QString> &unconnectedPins() const { return m_unconnected; }
     void setHighlightedPins(const QSet<QString> &pins);
+
+    // True for switches and variable controls, whose drawing depends on the
+    // sheet's variables.
+    bool showsVariables() const { return m_showsVariables; }
+    // The selected throw of a switch (1 for other parts).
+    int selectedThrow() const { return m_throw; }
+    // The click target at a sheet position, if any.
+    ClickTarget clickTargetAt(QPointF sheetPoint) const;
 
     QPoint anchor() const override { return m_component.at; }
     void resetPreview() override;
@@ -109,6 +128,9 @@ private:
     QRectF m_bounds;
     QSet<QString> m_unconnected;
     QSet<QString> m_highlightedPins;
+    bool m_showsVariables = false;
+    int m_throw = 1;
+    QString m_controlLine; // "band = 4 -> t2" under a controlled switch, "band = 4" in a variable control
 };
 
 class WireItem : public SchematicItem

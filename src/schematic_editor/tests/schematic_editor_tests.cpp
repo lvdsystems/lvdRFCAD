@@ -4,9 +4,11 @@
 #include "core/Connectivity.h"
 #include "core/Document.h"
 #include "core/Expression.h"
+#include "core/RuleCheck.h"
 #include "core/Schematic.h"
 #include "core/UndoStack.h"
 #include "core/Session.h"
+#include "core/SwitchControl.h"
 #include "schematic_editor/EditorSupport.h"
 #include "schematic_editor/PropertiesPanel.h"
 #include "schematic_editor/SchematicEditor.h"
@@ -17,7 +19,10 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QComboBox>
 #include <QElapsedTimer>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMimeData>
@@ -675,6 +680,132 @@ TEST_CASE("Schematics export to PDF, SVG and PNG with a title block")
     CHECK_FALSE(SchematicExport::exportFile(project, document, dir.filePath(QStringLiteral("sheet.doc")), &error));
     if (const QByteArray keep = qgetenv("LVD_EXPORT_SAMPLE"); !keep.isEmpty())
         SchematicExport::exportFile(project, document, QString::fromLocal8Bit(keep), &error);
+}
+
+TEST_CASE("switches follow their state or a control variable, and are set by clicks")
+{
+    Fixture f;
+    const QString sw1 = f.place(QStringLiteral("rf-system:switch_spdt"), QPoint(0, 0));
+    const QString sw2 = f.place(QStringLiteral("rf-system:switch_sp4t"), QPoint(0, 200));
+    const QString vc = f.place(QStringLiteral("basic:variable_control"), QPoint(0, -100));
+    f.schematic().setParameter(vc, QStringLiteral("variable"), QStringLiteral("band"));
+    f.open();
+    const auto item = [&](const QString &id) { return f.editor->scene()->componentItem(id); };
+    const auto variable = [&](const QString &name) { return sheetVariables(f.schematic())(name); };
+
+    // A fixed switch: a click on the contact of a throw selects it, and the blade follows.
+    CHECK(item(sw1)->selectedThrow() == 1);
+    CHECK(item(sw1)->clickTargetAt(QPointF(20, 10)) == ClickTarget{ClickTarget::Kind::Throw, 2});
+    CHECK_FALSE(item(sw1)->clickTargetAt(QPointF(-20, 0)));
+    f.click(QPoint(20, 10));
+    CHECK(f.schematic().component(sw1)->parameters.value(QStringLiteral("state")) == QStringLiteral("t2"));
+    CHECK(item(sw1)->selectedThrow() == 2);
+    f.click(QPoint(20, -10));
+    CHECK_FALSE(f.schematic().component(sw1)->parameters.contains(QStringLiteral("state"))); // back to the default
+    CHECK(item(sw1)->selectedThrow() == 1);
+    // A click on the body only selects.
+    f.click(QPoint(-20, 0));
+    CHECK(f.editor->scene()->selectedIds() == QStringList{sw1});
+    CHECK(item(sw1)->selectedThrow() == 1);
+
+    // Controlled switches: both follow `band` through their tables.
+    f.schematic().setVariables({{QStringLiteral("band"), QStringLiteral("1")}});
+    f.schematic().setParameter(sw1, QStringLiteral("control"), QStringLiteral("band"));
+    f.schematic().setParameter(sw1, QStringLiteral("map"), QStringLiteral("1:t1, 2:t2, 3:t2, 4:t2"));
+    f.schematic().setParameter(sw2, QStringLiteral("control"), QStringLiteral("band"));
+    f.schematic().setParameter(sw2, QStringLiteral("map"), QStringLiteral("1:t1, 2:t1, 3:t2, 4:t4"));
+    QApplication::processEvents();
+    CHECK(item(sw1)->selectedThrow() == 1);
+    CHECK(controlValues(f.schematic(), f.project->lookupFor(f.schematic()), QStringLiteral("band"))
+          == QList<double>{1, 2, 3, 4});
+
+    // A click on a throw sets the variable to the first value of that throw; the other switch follows.
+    f.click(QPoint(20, 10));
+    CHECK(variable(QStringLiteral("band")) == 2.0);
+    CHECK(item(sw1)->selectedThrow() == 2);
+    CHECK(item(sw2)->selectedThrow() == 1);
+    f.click(QPoint(20, 230)); // t4 of the SP4T
+    CHECK(variable(QStringLiteral("band")) == 4.0);
+    CHECK(item(sw2)->selectedThrow() == 4);
+    CHECK(item(sw1)->selectedThrow() == 2);
+    // No value selects t3 of the SP4T: nothing changes and the reason is reported.
+    f.messages.clear();
+    f.click(QPoint(20, 210));
+    CHECK(variable(QStringLiteral("band")) == 4.0);
+    CHECK(f.messages.join(QLatin1Char('\n')).contains(QStringLiteral("t3")));
+
+    // The variable control steps through the table values and wraps around.
+    CHECK(item(vc)->clickTargetAt(QPointF(51, -100)) == ClickTarget{ClickTarget::Kind::Step, 1});
+    f.click(QPoint(51, -100));
+    CHECK(variable(QStringLiteral("band")) == 1.0);
+    f.click(QPoint(-51, -100));
+    CHECK(variable(QStringLiteral("band")) == 4.0);
+    f.click(QPoint(-51, -100));
+    CHECK(variable(QStringLiteral("band")) == 3.0);
+    CHECK(item(sw2)->selectedThrow() == 2);
+    // One undo step per click.
+    f.trigger("undo");
+    CHECK(variable(QStringLiteral("band")) == 4.0);
+    CHECK(item(sw2)->selectedThrow() == 4);
+
+    // A value outside the table is an error of the rule check.
+    f.schematic().setVariables({{QStringLiteral("band"), QStringLiteral("7")}});
+    const QList<RuleViolation> violations = checkSchematic(*f.project, *f.document);
+    CHECK(std::any_of(violations.begin(), violations.end(), [](const RuleViolation &v) {
+        return v.severity == RuleViolation::Severity::Error && v.message.contains(QStringLiteral("switch table"));
+    }));
+    f.schematic().setVariables({{QStringLiteral("band"), QStringLiteral("3")}});
+
+    // The properties panel offers the sheet's variables for the control.
+    f.editor->selectItems({sw1});
+    QApplication::processEvents();
+    auto *control = f.editor->propertiesWidget()->findChild<QComboBox *>(QStringLiteral("value:control"));
+    REQUIRE(control);
+    CHECK(control->currentText() == QStringLiteral("band"));
+    CHECK(control->findText(QStringLiteral("band")) >= 0);
+    CHECK(f.editor->propertiesWidget()->findChild<QToolButton *>(QStringLiteral("table:map")));
+
+    if (const QByteArray keep = qgetenv("LVD_SWITCH_SAMPLE"); !keep.isEmpty()) {
+        QString error;
+        SchematicExport::exportFile(f.project, f.document, QString::fromLocal8Bit(keep), &error);
+    }
+}
+
+TEST_CASE("the select expression of older switches becomes a control without a table")
+{
+    Fixture f;
+    const QString sw = f.place(QStringLiteral("rf-system:switch_sp4t"), QPoint(0, 0));
+    f.schematic().setVariables({{QStringLiteral("band"), QStringLiteral("3")}});
+    // As saved by 0.5.0: the cached definition has `select`, and the part sets it.
+    QJsonObject content = f.schematic().toJson();
+    QJsonObject old = f.project->resolve(f.schematic(), f.schematic().component(sw)->definition).definition->toJson();
+    QJsonArray parameters;
+    for (const QJsonValue &value : old.value(QStringLiteral("parameters")).toArray()) {
+        const QString name = value.toObject().value(QStringLiteral("name")).toString();
+        if (name == QLatin1String("map"))
+            continue;
+        QJsonObject parameter = value.toObject();
+        if (name == QLatin1String("control"))
+            parameter = QJsonObject{{QStringLiteral("name"), QStringLiteral("select")},
+                                    {QStringLiteral("default"), QStringLiteral("0")}};
+        parameters.append(parameter);
+    }
+    old.insert(QStringLiteral("parameters"), parameters);
+    content.insert(QStringLiteral("definitions"), QJsonObject{{f.schematic().component(sw)->definition, old}});
+    QJsonArray components = content.value(QStringLiteral("components")).toArray();
+    QJsonObject component = components.at(0).toObject();
+    component.insert(QStringLiteral("parameters"), QJsonObject{{QStringLiteral("select"), QStringLiteral("band")}});
+    components[0] = component;
+    content.insert(QStringLiteral("components"), components);
+
+    const std::unique_ptr<Schematic> loaded = Schematic::fromJson(content);
+    REQUIRE(loaded);
+    const PlacedComponent *part = loaded->component(sw);
+    REQUIRE(part);
+    CHECK_FALSE(part->parameters.contains(QStringLiteral("select")));
+    CHECK(part->parameters.value(QStringLiteral("control")) == QStringLiteral("band"));
+    const DefinitionPtr definition = f.project->resolve(*loaded, part->definition).definition;
+    CHECK(switchPosition(*part, *definition, sheetVariables(*loaded)).throwNumber == 3);
 }
 
 int main(int argc, char *argv[])

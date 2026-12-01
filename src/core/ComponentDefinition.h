@@ -32,6 +32,12 @@ struct SymbolGraphic {
     int size = 10;           // text
     TextAnchor anchor = TextAnchor::Left;
     Fill fill = Fill::None;
+    // Interactive symbols (docs/file-format.md, section 4.3). throwNumber > 0:
+    // drawn only while that throw of a switch is selected, and a click near it
+    // selects the throw. step != 0: always drawn; a click on it steps the
+    // variable of a variable control backward (-1) or forward (+1).
+    int throwNumber = 0;
+    int step = 0;
 
     bool operator==(const SymbolGraphic &) const = default;
 };
@@ -93,9 +99,10 @@ struct ComponentDefinition {
     Symbol symbol;
     QList<ModelDefinition> models;
     QString netName; // global net of a single-pin component, such as ground
-    QString role;    // "sheet-port" or empty
+    QString role;    // "sheet-port", "variable-control" or empty
 
     static QString sheetPortRole() { return QStringLiteral("sheet-port"); }
+    static QString variableControlRole() { return QStringLiteral("variable-control"); }
 
     // Parses and validates. Returns nullopt with *error set on any problem.
     static std::optional<ComponentDefinition> fromJson(const QJsonObject &object, QString *error = nullptr);
@@ -107,6 +114,9 @@ struct ComponentDefinition {
     const ParameterDefinition *parameter(const QString &parameterName) const;
     const ModelDefinition *model(const QString &kind) const;
     bool isSheetPort() const { return role == sheetPortRole(); }
+    // A selector placed on the sheet that shows and steps the variable named
+    // by its "variable" parameter. It has no pins and is no circuit part.
+    bool isVariableControl() const { return role == variableControlRole(); }
 
     bool operator==(const ComponentDefinition &) const = default;
 };

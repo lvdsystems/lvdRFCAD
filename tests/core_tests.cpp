@@ -3,6 +3,7 @@
 #include "core/JsonFile.h"
 #include "core/Session.h"
 
+#include <QJsonDocument>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>

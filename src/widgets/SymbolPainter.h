@@ -26,6 +26,9 @@ public:
         bool missing = false;             // draw in the missing colour
         QSet<QString> unconnectedPins;    // pins drawn with an open marker
         bool showPinNames = false;
+        // Graphics tied to a switch throw (SymbolGraphic::throwNumber) are
+        // drawn only for this throw; 0 draws all of them (symbol editor).
+        int selectedThrow = 1;
     };
 
     // Graphics and pins.

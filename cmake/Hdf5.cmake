@@ -8,6 +8,19 @@ include(ExternalProject)
 
 set(LVD_HDF5_PREFIX ${CMAKE_BINARY_DIR}/_deps/hdf5-install)
 set(_hdf5_config $<IF:$<CONFIG:Debug>,Debug,Release>)
+# The static library's file name and the system libraries it needs.
+if(WIN32)
+    set(_hdf5_library ${LVD_HDF5_PREFIX}/lib/libhdf5.lib)
+    set(_hdf5_library_debug ${LVD_HDF5_PREFIX}/lib/libhdf5_D.lib)
+    set(_hdf5_system_libraries shlwapi)
+    set(_hdf5_build_type)
+else()
+    set(_hdf5_library ${LVD_HDF5_PREFIX}/lib/libhdf5.a)
+    set(_hdf5_library_debug ${LVD_HDF5_PREFIX}/lib/libhdf5.a)
+    set(_hdf5_system_libraries ${CMAKE_DL_LIBS} m)
+    # A single-configuration generator: always the optimised library.
+    set(_hdf5_build_type -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_POSITION_INDEPENDENT_CODE=ON)
+endif()
 
 ExternalProject_Add(lvd_hdf5_build
     URL https://github.com/HDFGroup/hdf5/archive/refs/tags/2.2.0.tar.gz
@@ -31,18 +44,19 @@ ExternalProject_Add(lvd_hdf5_build
         -DHDF5_ENABLE_SZIP_SUPPORT=OFF
         -DHDF5_ENABLE_PLUGIN_SUPPORT=OFF
         -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>DLL
+        ${_hdf5_build_type}
     BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config ${_hdf5_config} --parallel
     INSTALL_COMMAND ${CMAKE_COMMAND} --install <BINARY_DIR> --config ${_hdf5_config}
     BUILD_BYPRODUCTS
-        ${LVD_HDF5_PREFIX}/lib/libhdf5.lib
-        ${LVD_HDF5_PREFIX}/lib/libhdf5_D.lib
+        ${_hdf5_library}
+        ${_hdf5_library_debug}
 )
 
 file(MAKE_DIRECTORY ${LVD_HDF5_PREFIX}/include)
 add_library(lvd_hdf5 STATIC IMPORTED GLOBAL)
 set_target_properties(lvd_hdf5 PROPERTIES
-    IMPORTED_LOCATION ${LVD_HDF5_PREFIX}/lib/libhdf5.lib
-    IMPORTED_LOCATION_DEBUG ${LVD_HDF5_PREFIX}/lib/libhdf5_D.lib
+    IMPORTED_LOCATION ${_hdf5_library}
+    IMPORTED_LOCATION_DEBUG ${_hdf5_library_debug}
     INTERFACE_INCLUDE_DIRECTORIES ${LVD_HDF5_PREFIX}/include
-    INTERFACE_LINK_LIBRARIES "shlwapi")
+    INTERFACE_LINK_LIBRARIES "${_hdf5_system_libraries}")
 add_dependencies(lvd_hdf5 lvd_hdf5_build)

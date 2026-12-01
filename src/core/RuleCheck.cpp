@@ -5,6 +5,7 @@
 #include "core/Netlist.h"
 #include "core/Project.h"
 #include "core/Schematic.h"
+#include "core/SwitchControl.h"
 
 #include <QHash>
 
@@ -77,6 +78,43 @@ void checkSheet(const Project &project, const Document &document, QList<RuleViol
                     add(Severity::Error, component.id,
                         QStringLiteral("%1: %2: %3").arg(component.reference, it.key(), expression.error()));
             }
+        }
+    }
+
+    // Switch controls and variable controls. A variable that is not defined
+    // here may come from a parent sheet, so only what this sheet decides is reported.
+    const Expression::Lookup sheetValues = sheetVariables(schematic);
+    for (const PlacedComponent &component : schematic.components()) {
+        const DefinitionPtr definition = definitions.value(component.id);
+        if (!definition)
+            continue;
+        if (definition->isVariableControl()) {
+            const QString variable = parameterText(component, *definition, QStringLiteral("variable")).trimmed();
+            if (variable.isEmpty())
+                add(Severity::Warning, component.id, QStringLiteral("variable control without a variable"));
+            else if (!sheetValues(variable))
+                add(Severity::Warning, component.id,
+                    QStringLiteral("variable control: \"%1\" is not a variable of this sheet").arg(variable));
+            continue;
+        }
+        const int throws = switchThrows(*definition);
+        const QString control = parameterText(component, *definition, QStringLiteral("control")).trimmed();
+        if (throws == 0 || control.isEmpty())
+            continue;
+        QString mapError;
+        parseSwitchMap(parameterText(component, *definition, QStringLiteral("map")), throws, &mapError);
+        if (!mapError.isEmpty()) {
+            add(Severity::Error, component.id, QStringLiteral("%1: switch table: %2").arg(component.reference, mapError));
+            continue;
+        }
+        const Expression expression = Expression::parse(control);
+        if (!expression.isValid()) {
+            add(Severity::Error, component.id,
+                QStringLiteral("%1: control \"%2\": %3").arg(component.reference, control, expression.error()));
+        } else if (expression.evaluate(sheetValues)) {
+            const SwitchPosition position = switchPosition(component, *definition, sheetValues);
+            if (!position.error.isEmpty())
+                add(Severity::Error, component.id, QStringLiteral("%1: %2").arg(component.reference, position.error));
         }
     }
 

@@ -607,7 +607,9 @@ void SymbolEditor::createGeneralTab(QTabWidget *tabs)
     m_roleCombo = new QComboBox(page);
     m_roleCombo->addItem(tr("Normal component"), QString());
     m_roleCombo->addItem(tr("Sheet port (hierarchical port)"), ComponentDefinition::sheetPortRole());
-    m_roleCombo->setToolTip(tr("A sheet port needs exactly one pin and a \"name\" parameter."));
+    m_roleCombo->addItem(tr("Variable control (shows and steps a variable)"), ComponentDefinition::variableControlRole());
+    m_roleCombo->setToolTip(tr("A sheet port needs exactly one pin and a \"name\" parameter. A variable control has no "
+                               "pins and needs a \"variable\" parameter."));
     form->addRow(tr("Role:"), m_roleCombo);
 
     const auto bind = [this](QLineEdit *field, const QString &key, const QString &description,
@@ -1776,6 +1778,15 @@ void SymbolEditor::rebuildProperties()
                              });
                 break;
             }
+            addIntRow(tr("Shown for throw:"), [i](const ComponentDefinition &d) { return d.symbol.graphics.at(i).throwNumber; },
+                      [i](ComponentDefinition &d, int value) { d.symbol.graphics[i].throwNumber = value; }, 0, 16, 1,
+                      prefix + QStringLiteral("throw"));
+            addIntRow(tr("Variable step:"), [i](const ComponentDefinition &d) { return d.symbol.graphics.at(i).step; },
+                      [i](ComponentDefinition &d, int value) { d.symbol.graphics[i].step = value; }, -1, 1, 1,
+                      prefix + QStringLiteral("step"));
+            addHint(tr("Switches: an element with a throw number (the blade) is drawn only while that throw is "
+                       "selected; 0 always. Variable controls: an element with step -1 or +1 is an arrow that steps "
+                       "the variable when clicked."));
             break;
         }
         }
